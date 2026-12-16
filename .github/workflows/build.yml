@@ -25,7 +25,8 @@ jobs:
           EOF
           cat > build.gradle <<'EOF'
           plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
-          version = '1.0.0'
+          version = '1.1.0'
+          tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
           dependencies {
             minecraft 'com.mojang:minecraft:26.1.2'
             implementation 'net.fabricmc:fabric-loader:0.20.1'
@@ -37,7 +38,7 @@ jobs:
           {
             "schemaVersion": 1,
             "id": "muradfps",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "name": "Murad FPS",
             "environment": "client",
             "entrypoints": { "client": ["fps.FpsMod"] },
@@ -54,6 +55,63 @@ jobs:
             "injectors": { "defaultRequire": 0 }
           }
           EOF
+          cat > src/main/java/fps/Config.java <<'EOF'
+          package fps;
+
+          import java.io.*;
+          import java.nio.file.*;
+          import java.util.Properties;
+          import net.fabricmc.loader.api.FabricLoader;
+
+          public class Config {
+            public static final String[] NAMES = {"FPS yazısı", "Ateşi gizle", "Parçacıkları kapat", "Küçük güneş ve ay", "Yıldızları kapat"};
+            public static final boolean[] ON = {true, true, true, true, true};
+            static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("muradfps.properties");
+
+            public static void load() {
+              var p = new Properties();
+              try (var in = Files.newInputStream(FILE)) { p.load(in); } catch (IOException e) { return; }
+              for (int i = 0; i < ON.length; i++) ON[i] = Boolean.parseBoolean(p.getProperty("o" + i, "true"));
+            }
+
+            public static void save() {
+              var p = new Properties();
+              for (int i = 0; i < ON.length; i++) p.setProperty("o" + i, "" + ON[i]);
+              try (var out = Files.newOutputStream(FILE)) { p.store(out, null); } catch (IOException e) { e.printStackTrace(); }
+            }
+          }
+          EOF
+          cat > src/main/java/fps/FpsScreen.java <<'EOF'
+          package fps;
+
+          import net.minecraft.client.gui.components.Button;
+          import net.minecraft.client.gui.screens.Screen;
+          import net.minecraft.network.chat.Component;
+
+          public class FpsScreen extends Screen {
+            private final Screen parent;
+            public FpsScreen(Screen parent) { super(Component.literal("Murad FPS")); this.parent = parent; }
+
+            private static Component label(int i) {
+              return Component.literal(Config.NAMES[i] + ": " + (Config.ON[i] ? "AÇIK" : "KAPALI"));
+            }
+
+            protected void init() {
+              for (int i = 0; i < Config.ON.length; i++) {
+                final int n = i;
+                addRenderableWidget(Button.builder(label(n), b -> {
+                  Config.ON[n] = !Config.ON[n];
+                  b.setMessage(label(n));
+                  Config.save();
+                }).bounds(width / 2 - 100, 20 + i * 24, 200, 20).build());
+              }
+              addRenderableWidget(Button.builder(Component.literal("Geri"), b -> onClose())
+                .bounds(width / 2 - 100, 24 + Config.ON.length * 24, 200, 20).build());
+            }
+
+            public void onClose() { minecraft.setScreen(parent); }
+          }
+          EOF
           cat > src/main/java/fps/FpsMod.java <<'EOF'
           package fps;
 
@@ -61,12 +119,24 @@ jobs:
           import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
           import net.minecraft.client.Minecraft;
           import net.minecraft.resources.Identifier;
+          import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+          import net.fabricmc.fabric.api.client.screen.v1.Screens;
+          import net.minecraft.client.gui.components.Button;
+          import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
+          import net.minecraft.network.chat.Component;
 
           public class FpsMod implements ClientModInitializer {
             public void onInitializeClient() {
+              Config.load();
+              ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+                if (screen instanceof VideoSettingsScreen) {
+                  Screens.getWidgets(screen).add(Button.builder(Component.literal("Murad FPS"),
+                    b -> client.setScreen(new FpsScreen(screen))).bounds(4, 4, 80, 20).build());
+                }
+              });
               HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("muradfps", "fps"), (g, delta) -> {
                 Minecraft mc = Minecraft.getInstance();
-                g.text(mc.font, "FPS: " + mc.getFps(), 4, 4, 0xFF55FF55);
+                if (Config.ON[0]) g.text(mc.font, "FPS: " + mc.getFps(), 4, 4, 0xFF55FF55);
               });
             }
           }
@@ -82,7 +152,7 @@ jobs:
           @Mixin(ScreenEffectRenderer.class)
           public class FireMixin {
             @Inject(method = "renderFire", at = @At("HEAD"), cancellable = true)
-            private static void noFire(CallbackInfo ci) { ci.cancel(); }
+            private static void noFire(CallbackInfo ci) { if (fps.Config.ON[1]) ci.cancel(); }
           }
           EOF
           cat > src/main/java/fps/mixin/SkyMixin.java <<'EOF'
@@ -100,7 +170,7 @@ jobs:
             @Inject(method = {"renderSun", "renderMoon"}, at = @At("HEAD"))
             private void small(CallbackInfo ci, @Local(argsOnly = true) PoseStack pose) {
               pose.pushPose();
-              pose.scale(0.4F, 1.0F, 0.4F);
+              if (fps.Config.ON[3]) pose.scale(0.4F, 1.0F, 0.4F);
             }
 
             @Inject(method = {"renderSun", "renderMoon"}, at = @At("RETURN"))
@@ -109,7 +179,7 @@ jobs:
             }
 
             @Inject(method = "renderStars", at = @At("HEAD"), cancellable = true)
-            private void noStars(CallbackInfo ci) { ci.cancel(); }
+            private void noStars(CallbackInfo ci) { if (fps.Config.ON[4]) ci.cancel(); }
           }
           EOF
           cat > src/main/java/fps/mixin/ParticleMixin.java <<'EOF'
@@ -128,6 +198,7 @@ jobs:
           public class ParticleMixin {
             @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
             private void skip(CallbackInfoReturnable<Particle> cir, @Local(argsOnly = true) ParticleOptions o) {
+              if (!fps.Config.ON[2]) return;
               var t = o.getType();
               if (t == ParticleTypes.LAVA || t == ParticleTypes.FLAME || t == ParticleTypes.SMALL_FLAME
                   || t == ParticleTypes.SMOKE || t == ParticleTypes.LARGE_SMOKE) {
