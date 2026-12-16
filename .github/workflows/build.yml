@@ -25,7 +25,7 @@ jobs:
           EOF
           cat > build.gradle <<'EOF'
           plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
-          version = '1.2.0'
+          version = '1.3.0'
           tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
           dependencies {
             minecraft 'com.mojang:minecraft:26.1.2'
@@ -38,7 +38,7 @@ jobs:
           {
             "schemaVersion": 1,
             "id": "muradfps",
-            "version": "1.2.0",
+            "version": "1.3.0",
             "name": "Murad FPS",
             "environment": "client",
             "entrypoints": { "client": ["fps.FpsMod"] },
@@ -51,7 +51,7 @@ jobs:
             "required": true,
             "package": "fps.mixin",
             "compatibilityLevel": "JAVA_25",
-            "client": ["FireMixin", "SkyMixin", "ParticleMixin", "FireworkMixin"],
+            "client": ["FireMixin", "SkyMixin", "ParticleMixin", "FireworkMixin", "HandMixin", "RainMixin"],
             "injectors": { "defaultRequire": 0 }
           }
           EOF
@@ -64,8 +64,8 @@ jobs:
           import net.fabricmc.loader.api.FabricLoader;
 
           public class Config {
-            public static final String[] NAMES = {"FPS yazısı", "Ateşi gizle", "Parçacıkları kapat", "Küçük güneş ve ay", "Yıldızları kapat", "Patlamaları gizle"};
-            public static final boolean[] ON = {true, true, true, true, true, true};
+            public static final String[] NAMES = {"FPS yazısı", "Ateşi gizle", "Parçacıkları kapat", "Küçük güneş ve ay", "Yıldızları kapat", "Patlamaları gizle", "Alçak kalkan/totem", "Yağmur/kar kapat", "Zoom (C tuşu)", "Koordinat"};
+            public static final boolean[] ON = {true, true, true, true, true, true, true, true, true, true};
             static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("muradfps.properties");
 
             public static void load() {
@@ -103,10 +103,10 @@ jobs:
                   Config.ON[n] = !Config.ON[n];
                   b.setMessage(label(n));
                   Config.save();
-                }).bounds(width / 2 - 100, 20 + i * 24, 200, 20).build());
+                }).bounds(width / 2 - 154 + (i % 2) * 158, 20 + (i / 2) * 24, 150, 20).build());
               }
               addRenderableWidget(Button.builder(Component.literal("Geri"), b -> onClose())
-                .bounds(width / 2 - 100, 24 + Config.ON.length * 24, 200, 20).build());
+                .bounds(width / 2 - 75, 24 + (Config.ON.length / 2) * 24, 150, 20).build());
             }
 
             public void onClose() { minecraft.setScreen(parent); }
@@ -119,6 +119,11 @@ jobs:
           import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
           import net.minecraft.client.Minecraft;
           import net.minecraft.resources.Identifier;
+          import com.mojang.blaze3d.platform.InputConstants;
+          import org.lwjgl.glfw.GLFW;
+          import net.minecraft.client.KeyMapping;
+          import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+          import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
           import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
           import net.fabricmc.fabric.api.client.screen.v1.Screens;
           import net.minecraft.client.gui.components.Button;
@@ -128,6 +133,13 @@ jobs:
           public class FpsMod implements ClientModInitializer {
             public void onInitializeClient() {
               Config.load();
+              var zoom = KeyMappingHelper.registerKeyMapping(new KeyMapping("Zoom", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, KeyMapping.Category.MISC));
+              int[] oldFov = {0};
+              ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+                boolean want = Config.ON[8] && zoom.isDown();
+                if (want && oldFov[0] == 0) { oldFov[0] = mc.options.fov().get(); mc.options.fov().set(30); }
+                else if (!want && oldFov[0] != 0) { mc.options.fov().set(oldFov[0]); oldFov[0] = 0; }
+              });
               ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
                 if (screen instanceof OptionsScreen) {
                   Screens.getWidgets(screen).add(Button.builder(Component.literal("Murad FPS"),
@@ -137,6 +149,10 @@ jobs:
               HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("muradfps", "fps"), (g, delta) -> {
                 Minecraft mc = Minecraft.getInstance();
                 if (Config.ON[0]) g.text(mc.font, "FPS: " + mc.getFps(), 4, 4, 0xFF55FF55);
+                if (Config.ON[9] && mc.player != null) {
+                  var at = mc.player.blockPosition();
+                  g.text(mc.font, "X: " + at.getX() + "  Y: " + at.getY() + "  Z: " + at.getZ(), 4, 16, 0xFFFFFFFF);
+                }
               });
             }
           }
@@ -224,6 +240,48 @@ jobs:
           public class FireworkMixin {
             @Inject(method = "createFireworks", at = @At("HEAD"), cancellable = true)
             private void noFirework(CallbackInfo ci) { if (fps.Config.ON[5]) ci.cancel(); }
+          }
+          EOF
+          cat > src/main/java/fps/mixin/HandMixin.java <<'EOF'
+          package fps.mixin;
+
+          import com.llamalad7.mixinextras.sugar.Local;
+          import com.mojang.blaze3d.vertex.PoseStack;
+          import net.minecraft.client.renderer.ItemInHandRenderer;
+          import net.minecraft.world.item.ItemStack;
+          import net.minecraft.world.item.Items;
+          import org.spongepowered.asm.mixin.Mixin;
+          import org.spongepowered.asm.mixin.injection.*;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+          @Mixin(ItemInHandRenderer.class)
+          public class HandMixin {
+            @Inject(method = "renderArmWithItem", at = @At("HEAD"))
+            private void lower(CallbackInfo ci, @Local(argsOnly = true) PoseStack pose, @Local(argsOnly = true) ItemStack stack) {
+              pose.pushPose();
+              if (fps.Config.ON[6] && (stack.is(Items.SHIELD) || stack.is(Items.TOTEM_OF_UNDYING))) pose.translate(0.0F, -0.25F, 0.0F);
+            }
+
+            @Inject(method = "renderArmWithItem", at = @At("RETURN"))
+            private void restore(CallbackInfo ci, @Local(argsOnly = true) PoseStack pose) {
+              pose.popPose();
+            }
+          }
+          EOF
+          cat > src/main/java/fps/mixin/RainMixin.java <<'EOF'
+          package fps.mixin;
+
+          import net.minecraft.world.level.Level;
+          import org.spongepowered.asm.mixin.Mixin;
+          import org.spongepowered.asm.mixin.injection.*;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+          @Mixin(Level.class)
+          public class RainMixin {
+            @Inject(method = "getRainLevel", at = @At("HEAD"), cancellable = true)
+            private void noRain(CallbackInfoReturnable<Float> cir) {
+              if (fps.Config.ON[7] && ((Level) (Object) this).isClientSide()) cir.setReturnValue(0.0F);
+            }
           }
           EOF
           python3 - <<'EOF'
