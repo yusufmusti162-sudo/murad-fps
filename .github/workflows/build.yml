@@ -394,4 +394,15 @@ jobs:
           png('stone', lambda x, y: (125, 125, 125, 255))
           png('dirt', lambda x, y: brown)
           png('grass_block_top', lambda x, y: tint)
-          png('grass_block_side', lambda
+          png('grass_block_side', lambda x, y: (110, 170, 60, 255) if y < 3 else brown)
+          png('grass_block_side_overlay', lambda x, y: tint if y < 3 else empty)
+          for n in ('fire_0', 'fire_1'):
+              png(n, lambda x, y: (255, 130, 0, 255) if y >= 14 else empty)
+          for n in ('soul_fire_0', 'soul_fire_1'):
+              png(n, lambda x, y: (60, 200, 220, 255) if y >= 14 else empty)
+          EOF
+      - run: gradle build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MuradFPS
+          path: build/libs/*.jar
