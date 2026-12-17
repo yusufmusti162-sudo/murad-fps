@@ -25,7 +25,7 @@ jobs:
           EOF
           cat > build.gradle <<'EOF'
           plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
-          version = '1.6.0'
+          version = '1.7.0'
           tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
           dependencies {
             minecraft 'com.mojang:minecraft:26.1.2'
@@ -38,7 +38,7 @@ jobs:
           {
             "schemaVersion": 1,
             "id": "muradfps",
-            "version": "1.6.0",
+            "version": "1.7.0",
             "name": "Murad FPS",
             "environment": "client",
             "entrypoints": { "client": ["fps.FpsMod"] },
@@ -64,8 +64,8 @@ jobs:
           import net.fabricmc.loader.api.FabricLoader;
 
           public class Config {
-            public static final String[] NAMES = {"FPS yazısı", "Ateşi gizle", "Parçacıkları kapat", "Küçük güneş ve ay", "Yıldızları kapat", "Patlamaları gizle", "Alçak kalkan/totem", "Yağmur/kar kapat", "Zoom (C tuşu)", "Koordinat", "Totem efektini kapat", "Sade crystal", "Uzak eşyaları gizle", "Zırh durumu", "Kalkan göstergesi"};
-            public static final boolean[] ON = {true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
+            public static final String[] NAMES = {"FPS yazısı", "Ateşi gizle", "Parçacıkları kapat", "Küçük güneş ve ay", "Yıldızları kapat", "Patlamaları gizle", "Alçak kalkan/totem", "Yağmur/kar kapat", "Zoom (C tuşu)", "Koordinat", "Totem efektini kapat", "Sade crystal", "Uzak eşyaları gizle", "Zırh durumu"};
+            public static final boolean[] ON = {true, true, true, true, true, true, true, true, true, true, true, true, true, true};
             static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("muradfps.properties");
 
             public static void load() {
@@ -163,18 +163,6 @@ jobs:
                     g.text(mc.font, left + "%", x + 4, g.guiHeight() - 64, color);
                   }
                 }
-                if (Config.ON[14] && mc.player != null) {
-                  var main = mc.player.getMainHandItem();
-                  var shield = main.is(Items.SHIELD) ? main : mc.player.getOffhandItem();
-                  if (shield.is(Items.SHIELD)) {
-                    boolean broken = mc.player.getCooldowns().isOnCooldown(shield);
-                    int color = broken ? 0xFFFF3333 : 0xFF33FF55;
-                    int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
-                    g.fill(cx - 12, cy + 10, cx + 12, cy + 14, color);
-                    String word = broken ? "KIRILDI" : "KALKAN";
-                    g.text(mc.font, word, cx - mc.font.width(word) / 2, cy + 17, color);
-                  }
-                }
                 if (Config.ON[9] && mc.player != null) {
                   var at = mc.player.blockPosition();
                   g.text(mc.font, "X: " + at.getX() + "  Y: " + at.getY() + "  Z: " + at.getZ(), 4, 16, 0xFFFFFFFF);
@@ -249,7 +237,9 @@ jobs:
               if (!fps.Config.ON[2]) return;
               var t = o.getType();
               if (t == ParticleTypes.LAVA || t == ParticleTypes.FLAME || t == ParticleTypes.SMALL_FLAME
-                  || t == ParticleTypes.SMOKE || t == ParticleTypes.LARGE_SMOKE) {
+                  || t == ParticleTypes.SMOKE || t == ParticleTypes.LARGE_SMOKE
+                  || t == ParticleTypes.DRIPPING_LAVA || t == ParticleTypes.FALLING_LAVA || t == ParticleTypes.LANDING_LAVA
+                  || t == ParticleTypes.DRIPPING_WATER || t == ParticleTypes.FALLING_WATER || t == ParticleTypes.SPLASH) {
                 cir.setReturnValue(null);
               }
             }
@@ -375,6 +365,10 @@ jobs:
               with open(d + '/' + name + '.png', 'wb') as f:
                   f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', head) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
           empty = (0, 0, 0, 0)
+          for n in ('water_still', 'water_flow'):
+              png(n, lambda x, y: (175, 175, 175, 180))
+          for n in ('lava_still', 'lava_flow'):
+              png(n, lambda x, y: (220, 100, 15, 255))
           png('glowstone', lambda x, y: (240, 200, 90, 255))
           purple = (45, 20, 70, 255)
           for c in range(5):
