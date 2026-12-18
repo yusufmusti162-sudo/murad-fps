@@ -25,7 +25,7 @@ jobs:
           EOF
           cat > build.gradle <<'EOF'
           plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
-          version = '1.11.0'
+          version = '1.12.0'
           tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
           dependencies {
             minecraft 'com.mojang:minecraft:26.1.2'
@@ -38,7 +38,7 @@ jobs:
           {
             "schemaVersion": 1,
             "id": "muradfps",
-            "version": "1.11.0",
+            "version": "1.12.0",
             "name": "Murad FPS",
             "environment": "client",
             "entrypoints": { "client": ["fps.FpsMod"] },
@@ -51,7 +51,7 @@ jobs:
             "required": true,
             "package": "fps.mixin",
             "compatibilityLevel": "JAVA_25",
-            "client": ["FireMixin", "SkyMixin", "ParticleMixin", "FireworkMixin", "HandMixin", "RainMixin", "TotemMixin", "CrystalMixin", "ItemMixin"],
+            "client": ["FireMixin", "SkyMixin", "ParticleMixin", "FireworkMixin", "GlowMixin", "GlowEntityMixin", "HandMixin", "RainMixin", "TotemMixin", "CrystalMixin", "ItemMixin"],
             "injectors": { "defaultRequire": 0 }
           }
           EOF
@@ -64,8 +64,8 @@ jobs:
           import net.fabricmc.loader.api.FabricLoader;
 
           public class Config {
-            public static final String[] NAMES = {"FPS yazısı", "Ateşi gizle", "Parçacıkları kapat", "Küçük güneş ve ay", "Yıldızları kapat", "Patlamaları gizle", "Alçak kalkan/totem", "Yağmur/kar kapat", "Zoom (C tuşu)", "Koordinat", "Totem efektini kapat", "Sade crystal", "Uzak eşyaları gizle", "Zırh durumu", "Açlık bilgisi", "Totem sayacı"};
-            public static final boolean[] ON = {true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
+            public static final String[] NAMES = {"FPS yazısı", "Ateşi gizle", "Parçacıkları kapat", "Küçük güneş ve ay", "Yıldızları kapat", "Patlamaları gizle", "Alçak kalkan/totem", "Yağmur/kar kapat", "Zoom (C tuşu)", "Koordinat", "Totem efektini kapat", "Sade crystal", "Uzak eşyaları gizle", "Zırh durumu", "Açlık bilgisi", "Totem sayacı", "Parlama çizgisini kaldır"};
+            public static final boolean[] ON = {true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true};
             static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("muradfps.properties");
 
             public static void load() {
@@ -103,10 +103,10 @@ jobs:
                   Config.ON[n] = !Config.ON[n];
                   b.setMessage(label(n));
                   Config.save();
-                }).bounds(width / 2 - 154 + (i % 2) * 158, 20 + (i / 2) * 24, 150, 20).build());
+                }).bounds(width / 2 - 154 + (i % 2) * 158, 10 + (i / 2) * 22, 150, 20).build());
               }
               addRenderableWidget(Button.builder(Component.literal("Geri"), b -> onClose())
-                .bounds(width / 2 - 75, 24 + ((Config.ON.length + 1) / 2) * 24, 150, 20).build());
+                .bounds(width / 2 - 75, 10 + ((Config.ON.length + 1) / 2) * 22, 150, 20).build());
             }
 
             public void onClose() { minecraft.setScreen(parent); }
@@ -168,6 +168,9 @@ jobs:
                   var data = mc.player.getFoodData();
                   String text = data.getFoodLevel() + "/20 +" + String.format("%.1f", data.getSaturationLevel());
                   g.text(mc.font, text, g.guiWidth() / 2 + 91 - mc.font.width(text), g.guiHeight() - 50, 0xFFFFC040);
+                  float sat = Math.min(data.getSaturationLevel(), 20.0F);
+                  int lineRight = g.guiWidth() / 2 + 91;
+                  g.fill(lineRight - Math.round(81 * sat / 20.0F), g.guiHeight() - 31, lineRight, g.guiHeight() - 29, 0xFFFFD700);
                   var held = mc.player.getMainHandItem();
                   var food = held.get(DataComponents.FOOD);
                   if (food == null) food = mc.player.getOffhandItem().get(DataComponents.FOOD);
@@ -373,6 +376,38 @@ jobs:
             @Inject(method = "shouldRenderAtSqrDistance", at = @At("HEAD"), cancellable = true)
             private void hideFar(double distance, CallbackInfoReturnable<Boolean> cir) {
               if (fps.Config.ON[12] && distance > 256.0 && (Object) this instanceof ItemEntity) cir.setReturnValue(false);
+            }
+          }
+          EOF
+          cat > src/main/java/fps/mixin/GlowMixin.java <<'EOF'
+          package fps.mixin;
+
+          import net.minecraft.client.Minecraft;
+          import org.spongepowered.asm.mixin.Mixin;
+          import org.spongepowered.asm.mixin.injection.*;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+          @Mixin(Minecraft.class)
+          public class GlowMixin {
+            @Inject(method = "shouldEntityAppearGlowing", at = @At("HEAD"), cancellable = true)
+            private void noGlow(CallbackInfoReturnable<Boolean> cir) {
+              if (fps.Config.ON[16]) cir.setReturnValue(false);
+            }
+          }
+          EOF
+          cat > src/main/java/fps/mixin/GlowEntityMixin.java <<'EOF'
+          package fps.mixin;
+
+          import net.minecraft.world.entity.Entity;
+          import org.spongepowered.asm.mixin.Mixin;
+          import org.spongepowered.asm.mixin.injection.*;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+          @Mixin(Entity.class)
+          public class GlowEntityMixin {
+            @Inject(method = "isCurrentlyGlowing", at = @At("HEAD"), cancellable = true)
+            private void noGlow(CallbackInfoReturnable<Boolean> cir) {
+              if (fps.Config.ON[16] && ((Entity) (Object) this).level().isClientSide()) cir.setReturnValue(false);
             }
           }
           EOF
