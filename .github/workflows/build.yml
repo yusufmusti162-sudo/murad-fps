@@ -25,7 +25,7 @@ jobs:
           EOF
           cat > build.gradle <<'EOF'
           plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
-          version = '1.10.0'
+          version = '1.11.0'
           tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
           dependencies {
             minecraft 'com.mojang:minecraft:26.1.2'
@@ -38,7 +38,7 @@ jobs:
           {
             "schemaVersion": 1,
             "id": "muradfps",
-            "version": "1.10.0",
+            "version": "1.11.0",
             "name": "Murad FPS",
             "environment": "client",
             "entrypoints": { "client": ["fps.FpsMod"] },
@@ -425,6 +425,20 @@ jobs:
           d = res + 'muradfps/textures/item'
           os.makedirs(d, exist_ok=True)
           png('yellow', lambda x, y: (255, 215, 0, 255))
+          png('green', lambda x, y: (70, 200, 70, 255))
+          png('purple', lambda x, y: (150, 60, 220, 255))
+          for name, colour in (('experience_bottle', 'green'), ('end_crystal', 'purple')):
+              put(res + 'minecraft/items/' + name + '.json', {'model': {
+                  'type': 'minecraft:select', 'property': 'minecraft:display_context',
+                  'cases': [{'when': 'gui', 'model': {'type': 'minecraft:model', 'model': 'muradfps:item/' + name + '_gui'}}],
+                  'fallback': {'type': 'minecraft:model', 'model': 'minecraft:item/' + name}}})
+              put(res + 'muradfps/models/item/' + name + '_gui.json', {'parent': 'minecraft:item/generated',
+                  'textures': {'layer0': 'muradfps:item/' + colour, 'layer1': 'minecraft:item/' + name}})
+          plants = ['short_grass', 'tall_grass_top', 'tall_grass_bottom', 'fern', 'large_fern_top', 'large_fern_bottom',
+                    'dandelion', 'poppy', 'blue_orchid', 'allium', 'azure_bluet', 'red_tulip', 'orange_tulip',
+                    'white_tulip', 'pink_tulip', 'oxeye_daisy', 'cornflower', 'lily_of_the_valley']
+          for name in plants:
+              put(res + 'minecraft/models/block/' + name + '.json', {'textures': {'particle': 'minecraft:block/' + name}})
           EOF
       - run: gradle build
       - uses: actions/upload-artifact@v7
